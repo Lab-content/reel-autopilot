@@ -21,13 +21,13 @@ export default function Dashboard() {
   return (
     <div className="shell">
       <div className={`wash ${busy ? "on" : ""}`} aria-hidden="true" />
-      <header className="top"><h1>{open ? "Reel" : tab}</h1>
+      <header className={`top ${tab === "Accueil" && !open ? "home" : ""}`}>{tab === "Accueil" && !open ? <p className="label">{new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}</p> : <h1>{open ? "Reel" : tab}</h1>}
         {open ? <button className="btn" onClick={() => setOpen(null)}><Icon n="back" />Retour</button> : <button className="btn icon set" aria-label={tab === "Réglages" ? "Fermer les réglages" : "Réglages"} onClick={() => go(tab === "Réglages" ? "Accueil" : "Réglages")}><Icon n={tab === "Réglages" ? "x" : "Réglages"} /></button>}</header>
       {err && <p className="alert error" role="alert" style={{ marginBottom: 16 }}><span className="grow">{err}</span></p>}
       <main className="view" key={open ?? tab}>{!d ? !err && <div className="stack" role="status" aria-label="Chargement"><div className="bone" style={{ height: 320 }} /><div className="bone" style={{ height: 180 }} /></div> : open ? <ReelView id={open} {...p} />
         : tab === "Accueil" ? <Home {...p} /> : tab === "Pipeline" ? <Pipeline {...p} /> : tab === "Scripts" ? <Scripts {...p} /> : tab === "Montage" ? <Montage {...p} />
           : tab === "File" ? <Queue {...p} /> : tab === "Stats" ? <Stats {...p} /> : <Settings {...p} />}</main>
-      <nav aria-label="Sections"><span className="brand">Reel Autopilot</span>{TABS.map((t) => item(t))}{item("Réglages", "set")}</nav>
+      <nav aria-label="Sections"><span className="brand"><img src="/mark.svg" alt="" />Reel Autopilot</span>{TABS.map((t) => item(t))}{item("Réglages", "set")}</nav>
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );
@@ -39,10 +39,10 @@ function Hero({ d, go }: P) {
   const next = d.plan[0], title = next?.id && d.queue.find((q) => q.id === next.id)?.title;
   const [big, cta, to] = failed ? [n(failed, "montage à reprendre", "montages à reprendre"), "Voir l'erreur", "Montage"] : voice ? [n(voice, "script attend ta voix", "scripts attendent ta voix"), "Ouvrir les scripts", "Scripts"]
     : send ? [n(send, "reel prêt à envoyer au montage", "reels prêts à envoyer au montage"), "Ouvrir les scripts", "Scripts"] : edit ? [n(edit, "reel au montage", "reels au montage"), "Suivre le montage", "Montage"] : title ? ["Tout est prêt pour le prochain post", "Voir la file", "File"] : ["Tout est à jour", "Voir le pipeline", "Pipeline"];
-  return <section className="hero"><h1>{big}</h1><div className="foot"><ul>
+  return <section className="hero"><h1>{big}</h1><ul>
     <li><Icon n="File" /><span className="cut" dir="auto">{next ? `${slotName(next.slot)} · ${title || "aucun reel prêt"}` : "Aucun créneau"}</span></li>
     <li><Icon n="live" /><span>{d.config.paused ? "Publication en pause" : d.config.live ? "Live allumé, les posts partent tout seuls" : "Live éteint, rien ne part"}</span></li></ul>
-    <button className="btn main" onClick={() => go(to)}>{cta}</button></div></section>;
+    <div className="row"><button className="btn main" onClick={() => go(to)}>{cta}</button><button className="btn" onClick={() => go(to === "Pipeline" ? "Stats" : "Pipeline")}>{to === "Pipeline" ? "Voir les stats" : "Voir le pipeline"}</button></div></section>;
 }
 
 type P = { d: Data; act: Act; show: (id: string) => void; go: (t: string) => void; say: (t: string) => void };

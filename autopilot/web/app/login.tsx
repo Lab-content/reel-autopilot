@@ -12,6 +12,7 @@ export default function Login({ ready }: { ready: boolean }) {
   }
   return (
     <main className="login"><form className="card" onSubmit={go}>
+      <img src="/mark.svg" alt="" />
       <h1>Reel Autopilot</h1>
       {!ready && <p className="err">Ajoute APP_PASSWORD et APP_SECRET dans Vercel, puis redéploie.</p>}
       <label>Mot de passe<input type="password" autoFocus autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
