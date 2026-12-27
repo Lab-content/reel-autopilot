@@ -12,6 +12,7 @@ export default function Privacy() {
       <p><strong>What it never does:</strong> sell data, show ads, or use Google data to train AI models.</p>
       <p><strong>Stop access:</strong> remove the app in <a href="https://myaccount.google.com/connections">your Google account</a>. Files can be deleted in Google Drive.</p>
       <p><strong>Questions:</strong> open an issue on <a href="https://github.com/Lab-content/reel-autopilot/issues">GitHub</a>.</p>
+      <p className="muted">Last updated: 27 December 2026</p>
     </div></main>
   );
 }
