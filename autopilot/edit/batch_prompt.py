@@ -1,4 +1,4 @@
-"""The one editing prompt for every engine. Its text is in web/lib/batch-prompt.json, which the dashboard reads too."""
+"""The one editing prompt for every engine. Its text is in web/lib/batch-prompt.json."""
 import json
 import os
 

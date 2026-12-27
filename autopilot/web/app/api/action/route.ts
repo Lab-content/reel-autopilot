@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { guard } from "@/lib/auth";
-import { dir, find, list, readState, stateText, trash, writeState } from "@/lib/drive";
+import { dir, find, list, readState, trash, writeState } from "@/lib/drive";
 import { dispatch } from "@/lib/github";
 import { byId, create, sections, setSection, update, type Fiche } from "@/lib/notion";
 import { DEFAULT_CONFIG, DEFAULT_ENGINES, type Config, type Engines, type LogEntry, type Override } from "@/lib/plan";
-import { manualPrompt } from "@/lib/prompt";
 
 export const maxDuration = 60;
 type Body = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -113,11 +112,6 @@ const ACTIONS: Record<string, (b: Body) => Promise<unknown>> = {
     return { note: "Lancé. Le résultat arrive dans quelques minutes." };
   },
   async dryrun() { await dispatch("autopilot-post.yml", { dry_run: "true" }); return { note: "Essai à blanc lancé : rien ne sera publié." }; },
-  async prompt(b) {
-    const jobs = await Promise.all((b.ids as string[]).slice(0, 10).map(async (id) => { const f = await fiche(id), s = await sections(f.page);
-      return { id, script: s["Script"] || "", idea: s["Idée de montage"] || "", notes: String(f["Notes de montage"] || ""), keyword: String(f["Mot-clé CTA"] || "") }; }));
-    return { prompt: manualPrompt(jobs, (await stateText("lessons.md")) || "") };
-  },
 };
 /** Only a file that really is in alerts/ can be thrown away. */
 async function dismiss(file: string) {

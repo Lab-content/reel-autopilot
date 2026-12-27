@@ -57,7 +57,7 @@ export function ReelView({ id, d, act, say }: P & { id: string }) {
         <div className="stack">
           <section className="card"><h2>Montage</h2><label>Mes notes de montage<textarea dir="auto" value={v["Notes de montage"] || ""} onChange={set("Notes de montage")} /></label><label>Idée de montage<textarea dir="auto" value={idea} onChange={(e) => setIdea(e.target.value)} /></label>
             <label>Moteur<select value={v["Moteur montage"] || ""} onChange={set("Moteur montage")}><option value="">Par défaut ({ENGINES[d.engines.default]})</option>{Object.entries(ENGINES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
-            <details><summary>J&apos;ai déjà la vidéo finale</summary><label>MP4 1080×1920, monté à la main dans Create Shorts<input type="file" accept="video/mp4,.mp4" disabled={busy} onChange={(e) => sendVideo(e.target.files?.[0])} /></label></details></section>
+            <details><summary>J&apos;ai déjà la vidéo finale</summary><label>MP4 1080×1920<input type="file" accept="video/mp4,.mp4" disabled={busy} onChange={(e) => sendVideo(e.target.files?.[0])} /></label></details></section>
           <section className="card"><h2>Publication</h2><label>Mot-clé à commenter<input dir="auto" value={v["Mot-clé CTA"] || ""} onChange={set("Mot-clé CTA")} /></label><label>Légende (sans hashtags)<textarea dir="auto" value={v["Légende"] || ""} onChange={set("Légende")} /></label><label>Hashtags de sujet (2 à 4)<input value={v["Hashtags"] || ""} onChange={set("Hashtags")} /></label></section>
         </div>
       </div>
@@ -76,9 +76,8 @@ export function ReelView({ id, d, act, say }: P & { id: string }) {
   );
 }
 
-export function Montage({ d, act, show, say }: P) {
-  const list = d.fiches.filter((f) => ["Voix ajoutée", "En montage", "Contrôle qualité", "Échec"].includes(str(f.Statut))), ready = list.filter((f) => f.Statut === "Voix ajoutée");
-  const [prompt, setPrompt] = useState("");
+export function Montage({ d, show }: P) {
+  const list = d.fiches.filter((f) => ["Voix ajoutée", "En montage", "Contrôle qualité", "Échec"].includes(str(f.Statut)));
   return (
     <div className="stack">
       <section className="card"><h2>Reels au montage</h2><div className="list">{list.map((f) => <button className="item" key={f.page} onClick={() => show(str(f["ID Instagram"]))}><span className="grow"><span className="cut" style={{ display: "block" }} dir="auto">{str(f.Titre)}</span>
@@ -86,9 +85,6 @@ export function Montage({ d, act, show, say }: P) {
       <section className="card"><h2>Moteurs</h2><div className="list">{Object.entries(ENGINES).map(([k, n]) => { const s = d.engineStatus[k]; return <div className="item" key={k}><div className="grow"><strong>{n}</strong>{d.engines.default === k && <span className="pill acc" style={{ marginLeft: 8 }}>Par défaut</span>}
         <div className="muted small">{s ? `Dernier réveil ${when(s.at)} : ${s.result}${s.reset ? `, limite Claude, reprise vers ${s.reset}` : ""}` : "Jamais réveillé"}</div></div><span className={`pill ${d.engines.enabled[k] ? "ok" : ""}`}>{d.engines.enabled[k] ? "Activé" : "Éteint"}</span></div>; })}</div>
         <p className="muted small">A et B se réveillent toutes les heures de 9:00 à 23:00 quand leur tâche programmée existe. S&apos;ils ne donnent plus signe de vie pendant deux heures en journée, ouvre leur session.</p></section>
-      <section className="card"><h2>À la main dans Create Shorts</h2><p className="muted">Un seul texte avec tous les reels prêts. Colle-le dans Create Shorts et joins les voix.</p>
-        <button className="btn" disabled={!ready.length} onClick={async () => { const r = await act("prompt", { ids: ready.map((f) => f["ID Instagram"]) }, ""); if (r) setPrompt(String(r.prompt)); }}>Générer le prompt Create Shorts{ready.length ? ` (${ready.length})` : ""}</button>
-        {prompt && <><textarea className="big" dir="auto" readOnly aria-label="Prompt Create Shorts" value={prompt} /><button className="btn main" onClick={() => navigator.clipboard.writeText(prompt).then(() => say("Prompt copié."), () => say("Copie refusée par le navigateur."))}>Copier</button></>}</section>
     </div>
   );
 }
