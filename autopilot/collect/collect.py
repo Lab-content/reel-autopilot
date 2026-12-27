@@ -1,5 +1,6 @@
 """Meta export in Drive -> one Notion page "À analyser" per new reel of the chosen collection. Code only, no AI."""
 import datetime as dt
+import re
 
 from autopilot.common import config as C
 from autopilot.common.ctx import Ctx, dispatch, iso, now, output, run_main
@@ -19,9 +20,20 @@ def files_of(d, folder, depth=0):
     return out
 
 
+DAY = re.compile(r"-(\d{4}-\d{2}-\d{2})(?:-|$)")
+
+
+def deliveries(d, folder):
+    """A repeated export keeps one meta-... folder and adds one instagram-<account>-<day>-<code> folder in it each day."""
+    days = [f for f in d.children(folder["id"]) if f["mimeType"] == FOLDER and DAY.search(f["name"])]
+    return days or [folder]
+
+
 def when(name):
-    """meta-2026-Dec-24-15-41-38 -> date"""
+    """meta-2026-Dec-24-15-41-38 or instagram-name-2026-12-26-YV4PrxTK -> date"""
     try:
+        if m := DAY.search(name):
+            return dt.datetime.strptime(m[1], "%Y-%m-%d")
         return dt.datetime.strptime(name[5:24].strip("-"), "%Y-%b-%d-%H-%M-%S")
     except ValueError:
         return dt.datetime.max
@@ -32,17 +44,16 @@ def main():
     s, cfg = c.state, c.state.config()
     name, seen = cfg["collection_name"], s.read("exports.json", {})
     folders = c.drive.exports() if c.fake else c.drive.search(f"name contains 'meta-' and mimeType = '{FOLDER}' and trashed = false")
-    folders = sorted((f for f in folders if f["name"].startswith("meta-2")), key=lambda f: when(f["name"]))
+    folders = sorted((x for f in folders if f["name"].startswith("meta-2") for x in deliveries(c.drive, f)), key=lambda f: when(f["name"]))
     known = {r["ID Instagram"] for r in c.notion.query() if r.get("ID Instagram")}
-    made = 0
+    made, absent = 0, None
     for f in [f for f in folders if seen.get(f["id"], {}).get("collection") != name]:
         files, rec = files_of(c.drive, f["id"]), {"name": f["name"], "at": iso(now()), "collection": name}
         if "saved_collections.json" not in files:
             # Drive may still be receiving this delivery: look again next time, for two days
             if not c.fake and when(f["name"]) > dt.datetime.now() - dt.timedelta(days=2):
                 continue
-            rec["result"] = "fichier absent"
-            c.alert(f"export-empty-{f['id']}", "Export Meta incomplet", f"{f['name']} ne contient pas saved_collections.json.", "warn")
+            rec["result"] = "fichier absent"  # Meta leaves the file out on some days
         else:
             try:
                 posts = c.drive.read_text(files["saved_posts.json"]) if "saved_posts.json" in files else None
@@ -52,9 +63,9 @@ def main():
                 continue  # not marked as done: it is read again once the parser is fixed
             if reels is None:
                 rec["result"] = "collection absente"
-                if f is folders[-1]:  # one alert, for the newest export only
-                    c.alert(f"no-collection-{f['id']}-{name}", f"Collection {name} absente", f"Collection {name} absente de l'export du {f['name'][5:16]}.", "warn")
+                absent = f
             else:
+                absent = None
                 new = [r for r in reels if r["code"] not in known]
                 for r in new:
                     c.notion.create({"Titre": (r["title"] or r["caption"] or r["code"]).split("\n")[0][:90], "ID Instagram": r["code"], "URL": r["url"],
@@ -65,6 +76,11 @@ def main():
                 rec.update(result="ok", reels=len(reels), new=len(new))
         seen[f["id"]] = rec
         s.write("exports.json", seen)  # after each export, so a crash never repeats finished work
+    if absent:  # one alert, for the newest readable export only
+        c.alert(f"no-collection-{absent['id']}-{name}", f"Collection {name} absente", f"Collection {name} absente de l'export du {when(absent['name']):%d/%m}.", "warn")
+    recent = [seen.get(f["id"], {}).get("result") for f in folders[-6:-2]]  # the two newest may still be arriving
+    if len(recent) == 4 and set(recent) == {"fichier absent"}:
+        c.alert(f"export-empty-{folders[-3]['id']}", "Export Meta incomplet", "Quatre exports de suite sans saved_collections.json.", "warn")
     last = max((when(f["name"]) for f in folders), default=None)
     if last and last != dt.datetime.max and dt.datetime.now() - last > dt.timedelta(days=3):
         c.alert(f"export-late-{last:%Y-%m-%d}", "Export Meta pas arrivé", f"Le dernier export date du {last:%d/%m}.", "warn")

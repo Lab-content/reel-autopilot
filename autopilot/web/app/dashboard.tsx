@@ -83,7 +83,7 @@ function Home({ d, act, go }: P) {
         {!d.alerts.length && <p className="muted">Rien à signaler.</p>}
         {d.alerts.map((a) => <div key={a.file} className={`alert ${a.level}`}><div className="grow"><strong>{a.title}</strong><div dir="auto">{a.text}</div><span className="muted small">{when(a.at)}</span>{a.url && <> · <a href={a.url} target="_blank" rel="noreferrer">Ouvrir le reel</a></>}</div>
           <button className="x" aria-label={`Effacer : ${a.title}`} onClick={() => act("dismiss", { file: a.file }, "")}>×</button></div>)}
-        {d.lastExport && <p className="muted small">Dernier export Meta : {d.lastExport.name.slice(5, 16)} ({d.lastExport.result === "ok" ? "lu" : d.lastExport.result}{d.lastExport.new ? `, ${d.lastExport.new} nouveaux` : ""})</p>}
+        {d.lastExport && <p className="muted small">Dernier export Meta : {d.lastExport.name.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? d.lastExport.name.slice(5, 16)} ({d.lastExport.result === "ok" ? "lu" : d.lastExport.result}{d.lastExport.new ? `, ${d.lastExport.new} nouveaux` : ""})</p>}
       </section>
       <button className="btn" onClick={() => act("dryrun")}>Essai à blanc du prochain post</button>
     </div>

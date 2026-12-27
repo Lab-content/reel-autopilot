@@ -89,9 +89,11 @@ class Base(unittest.TestCase):
 
 
 class TestCollect(Base):
-    def add(self, name, *cols):
-        d = os.path.join(self.dir, "drive", name, "instagram-x-2026-12-24-abc", "your_instagram_activity", "saved")
+    def add(self, name, *cols, day="2026-12-24"):
+        d = os.path.join(self.dir, "drive", name, f"instagram-x.y-{day}-aB-c", "your_instagram_activity", "saved")
         os.makedirs(d)
+        if not cols:  # Meta leaves the file out on some days
+            return
         open(os.path.join(d, "saved_collections.json"), "w").write(export(*cols))
 
     def test_new_reels_once(self):
@@ -105,11 +107,23 @@ class TestCollect(Base):
         collect.main()
         self.assertEqual(sorted(r["ID Instagram"] for r in self.c.notion.query()), ["BBB", "CCC", "DDD"])
 
+    def test_one_folder_with_a_folder_per_day(self):
+        top = "meta-2026-Dec-24-15-41-38"
+        self.add(top, ("autres", [item("AAA", "x")]))
+        collect.main()
+        self.add(top, ("Autopilot", [item("BBB", "x")]), day="2026-12-25")
+        self.add(top, day="2026-12-26")
+        collect.main()
+        self.add(top, ("Autopilot", [item("BBB", "x"), item("CCC", "x")]), day="2026-12-27")
+        collect.main()
+        self.assertEqual(sorted(r["ID Instagram"] for r in self.c.notion.query()), ["BBB", "CCC"])
+        self.assertEqual([x["result"] for x in self.c.state.read("exports.json").values()], ["collection absente", "ok", "fichier absent", "ok"])
+
     def test_absent_collection_and_new_format(self):
         self.add("meta-2026-Dec-24-15-41-38", ("autres", [item("AAA", "x")]))
         collect.main()
         self.assertEqual(self.c.notion.query(), [])
-        self.assertEqual(self.c.state.read("exports.json")["meta-2026-Dec-24-15-41-38"]["result"], "collection absente")
+        self.assertEqual(self.c.state.read("exports.json")["meta-2026-Dec-24-15-41-38/instagram-x.y-2026-12-24-aB-c"]["result"], "collection absente")
         with self.assertRaises(FormatChanged):
             parse_collection('{"saved": []}', "Autopilot")
         with self.assertRaises(FormatChanged):
