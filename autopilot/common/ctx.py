@@ -54,14 +54,15 @@ class Ctx:
         sent = 0
         key = os.environ.get("VAPID_PRIVATE_KEY")
         if key:
-            from pywebpush import WebPushException, webpush
+            from pywebpush import webpush
             for sub in self.state.read("push.json", []):
                 try:
                     webpush(sub, json.dumps({"title": title, "body": text[:180], "url": url or "/"}), vapid_private_key=key,
-                            vapid_claims={"sub": "https://github.com/Lab-content/reel-autopilot"}, ttl=86400, timeout=20)
+                            vapid_claims={"sub": "https://reel-autopilot-seven.vercel.app"}, ttl=86400, timeout=20)
                     sent += 1
-                except (WebPushException, requests.RequestException):
-                    pass  # an old phone subscription must never stop a publication
+                except Exception as e:  # a failed notification must never stop a publication
+                    r = getattr(e, "response", None)
+                    print(f"push: refused ({type(e).__name__} {r.status_code if r is not None else ''})")
         topic = os.environ.get("NTFY_TOPIC")
         if topic and self.state.config()["ntfy"]:
             try:
