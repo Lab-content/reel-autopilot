@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
+import { forget, useDraft } from "@/lib/store";
 import { ENGINES, when, type Act, type Data } from "./types";
 
 const b64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
 export function Settings({ d, act, say }: { d: Data; act: Act; say: (t: string) => void }) {
-  const [c, setC] = useState({ slots: d.config.slots.join(", "), tags: d.config.fixed_hashtags.join(" "), collection: d.config.collection_name, gap: d.config.min_gap_minutes, share: d.config.share_reminder_hours, trial: d.config.trial, hours: d.config.insights_every_hours });
+  const [c, set, reset, typed] = useDraft({ slots: d.config.slots.join(", "), tags: d.config.fixed_hashtags.join(" "), collection: d.config.collection_name, gap: d.config.min_gap_minutes, share: d.config.share_reminder_hours, trial: d.config.trial, hours: d.config.insights_every_hours });
   const [keys, setKeys] = useState<{ pub: string; priv: string } | null>(null), e = d.engines;
   const cfg = (config: Record<string, unknown>) => act("config", { config }), eng = (engines: Record<string, unknown>) => act("engines", { engines });
   const move = (l: string[], i: number) => l.map((x, k) => (k === i - 1 ? l[i] : k === i ? l[i - 1] : x));
@@ -25,17 +26,17 @@ export function Settings({ d, act, say }: { d: Data; act: Act; say: (t: string) 
   }
   const order = (title: string, l: string[], key: string, name = (x: string) => x) => <div><h3>{title}</h3><div className="list">{l.map((x, i) => <div className="item" key={x}><span className="grow">{i + 1}. {name(x)}</span>{i > 0 && <button className="btn" onClick={() => eng({ [key]: move(l, i) })}>Monter</button>}</div>)}</div></div>;
   return (
-    <div className="two">
+    <div className="masonry">
       <section className="card"><h2>Publication</h2>
-        <label>Hashtags fixes, sur chaque reel<input value={c.tags} placeholder="#AI #darija" onChange={(x) => setC({ ...c, tags: x.target.value })} /></label>
+        <label>Hashtags fixes, sur chaque reel<input value={c.tags} placeholder="#AI #darija" onChange={(x) => set({ tags: x.target.value })} /></label>
         <p className="muted small">Légende finale : le hook, 1 à 2 lignes, l&apos;appel au mot-clé, puis tes hashtags fixes et 2 à 4 hashtags du sujet.</p>
-        <label>Créneaux, heure de Casablanca<input value={c.slots} onChange={(x) => setC({ ...c, slots: x.target.value })} /></label>
-        <label>Écart minimum entre deux posts (minutes, 60 au moins)<input type="number" min={60} value={c.gap} onChange={(x) => setC({ ...c, gap: +x.target.value })} /></label>
-        <label>Après le trial<select value={c.trial} onChange={(x) => setC({ ...c, trial: x.target.value })}><option value="MANUAL">Je partage moi-même dans l&apos;app</option><option value="SS_PERFORMANCE">Instagram partage s&apos;il performe</option></select></label>
-        <label>Rappel de partage après (heures)<input type="number" min={24} value={c.share} onChange={(x) => setC({ ...c, share: +x.target.value })} /></label>
-        <label>Collection Instagram à collecter<input value={c.collection} onChange={(x) => setC({ ...c, collection: x.target.value })} /></label>
-        <label>Statistiques toutes les (heures)<input type="number" min={1} max={24} value={c.hours} onChange={(x) => setC({ ...c, hours: +x.target.value })} /></label>
-        <button className="btn main" onClick={() => cfg({ slots: c.slots.split(/[\s,]+/).filter(Boolean), fixed_hashtags: c.tags.split(/[\s,]+/).filter(Boolean).map((t) => "#" + t.replace(/^#+/, "")), min_gap_minutes: c.gap || 60, trial: c.trial, share_reminder_hours: c.share || 48, collection_name: c.collection.trim() || "Autopilot", insights_every_hours: c.hours || 1 })}>Enregistrer</button>
+        <label>Créneaux, heure de Casablanca<input value={c.slots} onChange={(x) => set({ slots: x.target.value })} /></label>
+        <label>Écart minimum entre deux posts (minutes, 60 au moins)<input type="number" min={60} value={c.gap} onChange={(x) => set({ gap: +x.target.value })} /></label>
+        <label>Après le trial<select value={c.trial} onChange={(x) => set({ trial: x.target.value })}><option value="MANUAL">Je partage moi-même dans l&apos;app</option><option value="SS_PERFORMANCE">Instagram partage s&apos;il performe</option></select></label>
+        <label>Rappel de partage après (heures)<input type="number" min={24} value={c.share} onChange={(x) => set({ share: +x.target.value })} /></label>
+        <label>Collection Instagram à collecter<input value={c.collection} onChange={(x) => set({ collection: x.target.value })} /></label>
+        <label>Statistiques toutes les (heures)<input type="number" min={1} max={24} value={c.hours} onChange={(x) => set({ hours: +x.target.value })} /></label>
+        <button className="btn main" disabled={!typed} onClick={async () => { if (await cfg({ slots: c.slots.split(/[\s,]+/).filter(Boolean), fixed_hashtags: c.tags.split(/[\s,]+/).filter(Boolean).map((t) => "#" + t.replace(/^#+/, "")), min_gap_minutes: Math.max(60, c.gap || 60), trial: c.trial, share_reminder_hours: c.share || 48, collection_name: c.collection.trim() || "Autopilot", insights_every_hours: c.hours || 1 })) reset(); }}>Enregistrer</button>
         <label className="switch">Publier aussi sur la Page Facebook<input type="checkbox" role="switch" checked={d.config.facebook} onChange={() => cfg({ facebook: !d.config.facebook })} /></label></section>
       <section className="card"><h2>Moteurs de montage</h2>
         <label>Moteur par défaut<select value={e.default} onChange={(x) => eng({ default: x.target.value })}>{Object.entries(ENGINES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
@@ -53,7 +54,7 @@ export function Settings({ d, act, say }: { d: Data; act: Act; say: (t: string) 
           {keys && <><label>VAPID_PUBLIC_KEY (Vercel)<input readOnly value={keys.pub} onFocus={(x) => x.target.select()} /></label><label>VAPID_PRIVATE_KEY (secret GitHub)<input readOnly value={keys.priv} onFocus={(x) => x.target.select()} /></label></>}</div></details></section>
       <section className="card"><h2>Leçons</h2>{d.lessons ? <details><summary>Leçons des dernières semaines</summary><pre dir="auto">{d.lessons}</pre></details> : <p className="muted">Les premières leçons arrivent après quelques reels publiés.</p>}
         {d.proposal && <><h3>À ajouter à LESSONS.md, si tu es d&apos;accord</h3><pre dir="auto">{d.proposal}</pre><button className="btn" onClick={() => navigator.clipboard.writeText(d.proposal!).then(() => say("Copié. Colle-le dans Create Shorts."), () => say("Copie refusée."))}>Copier pour Create Shorts</button></>}</section>
-      <section className="card"><h2>Aide</h2><Help open /><button className="btn" onClick={async () => { await fetch("/api/logout", { method: "POST" }); location.reload(); }}>Se déconnecter</button></section>
+      <section className="card"><h2>Aide</h2><Help open /><button className="btn" onClick={async () => { await fetch("/api/logout", { method: "POST" }); forget(); location.reload(); }}>Se déconnecter</button></section>
     </div>
   );
 }

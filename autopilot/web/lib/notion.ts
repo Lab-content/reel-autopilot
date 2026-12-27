@@ -45,6 +45,11 @@ export async function byId(id: string): Promise<Fiche | null> {
   const r = await req("POST", `/databases/${process.env.NOTION_REELS_DB}/query`, { page_size: 1, filter: { property: "ID Instagram", rich_text: { equals: id } } });
   return r.results[0] ? flat(r.results[0]) : null;
 }
+/** The page itself is up to date right after a change; a search of the database can lag a little. */
+export async function byPage(page: string, id: string): Promise<Fiche | null> {
+  const r = await req("GET", `/pages/${page}`).catch(() => null), f = r && flat(r);
+  return f && f["ID Instagram"] === id && String(r.parent?.database_id).replace(/-/g, "") === String(process.env.NOTION_REELS_DB).replace(/-/g, "") ? f : null;
+}
 export const update = async (page: string, o: Record<string, unknown>) => flat(await req("PATCH", `/pages/${page}`, { properties: props(o) }));
 export const create = async (o: Record<string, unknown>) => flat(await req("POST", "/pages", { parent: { database_id: process.env.NOTION_REELS_DB }, properties: props(o) }));
 
@@ -79,5 +84,5 @@ export async function setSection(page: string, name: string, value: string) {
   const kids: any[] = value.trim().split(/\n\s*\n/).filter((p) => p.trim()).map((p) => ({ type: "paragraph", paragraph: { rich_text: rich(p) } }));
   if (!head) kids.unshift({ type: "heading_2", heading_2: { rich_text: rich(name) } });
   if (kids.length) await req("PATCH", `/blocks/${page}/children`, { children: kids.slice(0, 100), ...(head ? { after: head } : {}) });
-  for (const id of old) await req("DELETE", `/blocks/${id}`);
+  for (let i = 0; i < old.length; i += 3) await Promise.all(old.slice(i, i + 3).map((id) => req("DELETE", `/blocks/${id}`)));
 }

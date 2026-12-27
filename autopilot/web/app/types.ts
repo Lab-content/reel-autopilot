@@ -4,10 +4,12 @@ export type Alert = { file: string; key: string; title: string; text: string; le
 export type Status = { at: string; result: string; id?: string | null; reason?: string; reset?: string } | null;
 export type Insight = { title: string; views?: number; shares?: number; saved?: number; likes?: number; reach?: number; retention?: number | null; reels_skip_rate?: number; growth_24h_pct?: number | null;
   judged?: boolean; release_ready?: boolean; facebook?: Record<string, number>; poll?: unknown };
-export type Data = { now: string; missing: string[]; errors: string[]; config: Config; engines: Engines; queue: (Item & { removed: boolean })[]; plan: { slot: string; at: string; id: string | null }[]; log: LogEntry[];
-  insights: { at: string; reels: Record<string, Insight>; median: Record<string, number>; best_hours: Record<string, number>; missing_metrics: string[] } | null; lastExport: { name: string; result: string; new?: number } | null;
-  selftest: { at: string; tests: { name: string; ok: boolean; text: string }[] } | null; proposal: string | null; lessons: string | null; engineStatus: Record<string, Status>; fiches: Fiche[]; alerts: Alert[];
-  runs: Record<string, { status: string; conclusion: string | null; created_at: string; html_url: string } | null>; vapid: string | null };
+export type Core = { now: string; missing: string[]; errors: string[]; config: Config; engines: Engines; queue: (Item & { removed: boolean })[]; plan: { slot: string; at: string; id: string | null }[]; log: LogEntry[];
+  lastExport: { name: string; result: string; new?: number } | null; fiches: Fiche[]; alerts: Alert[]; vapid: string | null };
+export type More = { insights: { at: string; reels: Record<string, Insight>; median: Record<string, number>; best_hours: Record<string, number>; missing_metrics: string[] } | null;
+  selftest: { at: string; tests: { name: string; ok: boolean; text: string }[] } | null; proposal: string | null; lessons: string | null; engineStatus: Record<string, Status>;
+  runs: Record<string, { status: string; conclusion: string | null; created_at: string; html_url: string } | null>; moreErrors: string[] };
+export type Data = Core & More;
 export type File = { id: string; name: string; mimeType: string; createdTime?: string };
 export type Reel = { fiche: Fiche; sections: Record<string, string>; images: File[]; renders: File[]; qa: { ok: boolean; problems: string[]; measures: Record<string, number>; meta: string; engine: string; at: string; minutes?: number | null } | null };
 export type Act = (type: string, body?: Record<string, unknown>, done?: string) => Promise<Record<string, unknown> | null>;

@@ -1,8 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { forget } from "@/lib/store";
 
 export default function Login({ ready }: { ready: boolean }) {
   const [pw, setPw] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  useEffect(forget, []); // logged out: nothing private stays on this device
   async function go(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setErr("");
     const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw }) }).catch(() => null);

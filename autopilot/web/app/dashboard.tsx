@@ -1,5 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { prefetchReel, useDraft, useStore } from "@/lib/store";
+import { Icon } from "./icons";
 import { Help, Settings } from "./settings";
 import { Montage, ReelView, upload } from "./reel";
 import { nb, slotName, str, when, type Act, type Data, type Fiche } from "./types";
@@ -8,56 +10,52 @@ const TABS = ["Accueil", "Pipeline", "Scripts", "Montage", "File", "Stats"];
 const STATUSES = ["À analyser", "Transcrit", "Script à corriger", "Voix ajoutée", "En montage", "Contrôle qualité", "En file", "Publié (trial)", "Partagé à tous", "Échec", "Écarté"];
 
 export default function Dashboard() {
-  const [d, setD] = useState<Data | null>(null), [tab, setTab] = useState("Accueil"), [open, setOpen] = useState<string | null>(null), [toast, setToast] = useState(""), [err, setErr] = useState("");
+  const [tab, setTab] = useState("Accueil"), [open, setOpen] = useState<string | null>(null), [toast, setToast] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const say = useCallback((t: string) => { setToast(t); clearTimeout(timer.current); timer.current = setTimeout(() => setToast(""), 5000); }, []);
-  const load = useCallback(async () => {
-    const r = await fetch("/api/state").catch(() => null);
-    if (r?.status === 401) return location.reload();
-    if (!r?.ok) return setErr("Pas de réponse du serveur. Nouvel essai dans une minute.");
-    setErr(""); setD(await r.json());
-  }, []);
-  useEffect(() => {
-    load();
-    const t = setInterval(() => { if (!document.hidden) load(); }, 60000), back = () => { if (!document.hidden) load(); };
-    document.addEventListener("visibilitychange", back);
-    navigator.serviceWorker?.register("/sw.js").catch(() => {});
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", back); };
-  }, [load]);
-  const act: Act = useCallback(async (type, body = {}, done = "Enregistré.") => {
-    const r = await fetch("/api/action", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, ...body }) }).catch(() => null);
-    const j = r ? await r.json().catch(() => ({})) : {};
-    if (!r?.ok) { say(j.error || "Ça n'a pas marché. Vérifie ta connexion et réessaie."); return null; }
-    if (done || j.note) say(j.note || done);
-    await load();
-    return j;
-  }, [load, say]);
-  const go = (t: string) => { setOpen(null); setTab(t); scrollTo(0, 0); };
-  const show = (id: string) => { setOpen(id); scrollTo(0, 0); };
-  const p = { d: d!, act, show, go, say };
+  const say = useCallback((t: string) => { setToast(t); clearTimeout(timer.current); timer.current = setTimeout(() => setToast(""), 4000); }, []);
+  const { d, err, act, load, busy } = useStore(say);
+  useEffect(() => { navigator.serviceWorker?.register("/sw.js").catch(() => {}); }, []);
+  const go = useCallback((t: string) => { setOpen(null); setTab(t); scrollTo(0, 0); if (t === "Réglages" || t === "Stats") load("more"); }, [load]);
+  const show = useCallback((id: string) => { setOpen(id); scrollTo(0, 0); }, []);
+  const p = { d: d!, act, show, go, say }, item = (t: string, c?: string) => <button key={t} className={c} aria-current={tab === t && !open ? "page" : undefined} onClick={() => go(t)}><Icon n={t} />{t}</button>;
   return (
     <div className="shell">
+      <div className={`wash ${busy ? "on" : ""}`} aria-hidden="true" />
       <header className="top"><h1>{open ? "Reel" : tab}</h1>
-        {open ? <button className="btn" onClick={() => setOpen(null)}>Retour</button> : <button className="btn" onClick={() => go(tab === "Réglages" ? "Accueil" : "Réglages")}>{tab === "Réglages" ? "Fermer" : "Réglages"}</button>}</header>
-      {err && <p className="alert error" role="alert">{err}</p>}
-      {!d ? !err && <p className="muted">Chargement…</p> : open ? <ReelView key={open} id={open} {...p} />
+        {open ? <button className="btn" onClick={() => setOpen(null)}><Icon n="back" />Retour</button> : <button className="btn icon set" aria-label={tab === "Réglages" ? "Fermer les réglages" : "Réglages"} onClick={() => go(tab === "Réglages" ? "Accueil" : "Réglages")}><Icon n={tab === "Réglages" ? "x" : "Réglages"} /></button>}</header>
+      {err && <p className="alert error" role="alert" style={{ marginBottom: 16 }}><span className="grow">{err}</span></p>}
+      <main className="view" key={open ?? tab}>{!d ? !err && <div className="stack" role="status" aria-label="Chargement"><div className="bone" style={{ height: 320 }} /><div className="bone" style={{ height: 180 }} /></div> : open ? <ReelView id={open} {...p} />
         : tab === "Accueil" ? <Home {...p} /> : tab === "Pipeline" ? <Pipeline {...p} /> : tab === "Scripts" ? <Scripts {...p} /> : tab === "Montage" ? <Montage {...p} />
-          : tab === "File" ? <Queue {...p} /> : tab === "Stats" ? <Stats {...p} /> : <Settings {...p} />}
-      <nav aria-label="Sections">{TABS.map((t) => <button key={t} aria-current={tab === t && !open ? "page" : undefined} onClick={() => go(t)}>{t}</button>)}</nav>
+          : tab === "File" ? <Queue {...p} /> : tab === "Stats" ? <Stats {...p} /> : <Settings {...p} />}</main>
+      <nav aria-label="Sections"><span className="brand">Reel Autopilot</span>{TABS.map((t) => item(t))}{item("Réglages", "set")}</nav>
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );
+}
+
+/** The one thing to do now, in big. */
+function Hero({ d, go }: P) {
+  const n = (k: number, one: string, many: string) => `${k} ${k > 1 ? many : one}`, failed = by(d, "Échec").length, voice = by(d, "Script à corriger").filter((f) => !f.Voix).length, send = by(d, "Script à corriger").length - voice, edit = by(d, "Voix ajoutée", "En montage", "Contrôle qualité").length;
+  const next = d.plan[0], title = next?.id && d.queue.find((q) => q.id === next.id)?.title;
+  const [big, cta, to] = failed ? [n(failed, "montage à reprendre", "montages à reprendre"), "Voir l'erreur", "Montage"] : voice ? [n(voice, "script attend ta voix", "scripts attendent ta voix"), "Ouvrir les scripts", "Scripts"]
+    : send ? [n(send, "reel prêt à envoyer au montage", "reels prêts à envoyer au montage"), "Ouvrir les scripts", "Scripts"] : edit ? [n(edit, "reel au montage", "reels au montage"), "Suivre le montage", "Montage"] : title ? ["Tout est prêt pour le prochain post", "Voir la file", "File"] : ["Tout est à jour", "Voir le pipeline", "Pipeline"];
+  return <section className="hero"><h1>{big}</h1><div className="foot"><ul>
+    <li><Icon n="File" /><span className="cut" dir="auto">{next ? `${slotName(next.slot)} · ${title || "aucun reel prêt"}` : "Aucun créneau"}</span></li>
+    <li><Icon n="live" /><span>{d.config.paused ? "Publication en pause" : d.config.live ? "Live allumé, les posts partent tout seuls" : "Live éteint, rien ne part"}</span></li></ul>
+    <button className="btn main" onClick={() => go(to)}>{cta}</button></div></section>;
 }
 
 type P = { d: Data; act: Act; show: (id: string) => void; go: (t: string) => void; say: (t: string) => void };
 const by = (d: Data, ...s: string[]) => d.fiches.filter((f) => s.includes(str(f.Statut)));
 
 export function Line({ f, show, extra }: { f: Fiche; show: (id: string) => void; extra?: React.ReactNode }) {
-  return <button className="item" onClick={() => show(str(f["ID Instagram"]))}><span className="grow"><span className="cut" style={{ display: "block" }} dir="auto">{str(f.Titre) || str(f["ID Instagram"])}</span>
+  const id = str(f["ID Instagram"]), soon = () => prefetchReel(id, f.page);
+  return <button className="item" onPointerEnter={soon} onPointerDown={soon} onClick={() => show(id)}><span className="grow"><span className="cut" style={{ display: "block" }} dir="auto">{str(f.Titre) || str(f["ID Instagram"])}</span>
     {str(f.Erreur) && <span className="err small cut" style={{ display: "block" }}>{str(f.Erreur)}</span>}</span>{extra}</button>;
 }
 
-function Home({ d, act, go }: P) {
+function Home(p: P) {
+  const { d, act, go } = p;
   const pub = d.log.filter((e) => e.status === "published"), day = (s: string) => s.slice(0, 10), today = day(d.now), week = new Date(Date.parse(d.now) - 7 * 864e5).toISOString();
   const waiting = by(d, "Script à corriger"), next = d.plan.slice(0, 2), title = (id: string | null) => d.queue.find((q) => q.id === id)?.title;
   const cells: [string, number, string][] = [["Publiés aujourd'hui", pub.filter((e) => day(e.at) === today).length, "Stats"], ["Cette semaine", pub.filter((e) => e.at >= week).length, "Stats"], ["Total", pub.length, "Stats"],
@@ -65,8 +63,9 @@ function Home({ d, act, go }: P) {
     ["Sans voix", waiting.filter((f) => !f.Voix).length, "Scripts"], ["Scripts à corriger", waiting.length, "Scripts"], ["À analyser", by(d, "À analyser", "Transcrit").length, "Pipeline"], ["Échecs", by(d, "Échec").length, "Montage"]];
   return (
     <div className="stack">
-      {d.missing.length > 0 && <p className="alert warn">Variables manquantes dans Vercel : {d.missing.join(", ")}</p>}
-      {d.errors.map((e) => <p key={e} className="alert error">{e}</p>)}
+      <Hero {...p} />
+      {d.missing.length > 0 && <p className="alert warn"><span className="grow">Variables manquantes dans Vercel : {d.missing.join(", ")}</span></p>}
+      {[...d.errors, ...d.moreErrors].map((e) => <p key={e} className="alert error"><span className="grow">{e}</span></p>)}
       <div className="two">
         <section className="card"><h2>Publication</h2>
           <label className="switch">Live : les créneaux publient en vrai<input type="checkbox" role="switch" checked={d.config.live} onChange={(e) => {
@@ -78,11 +77,11 @@ function Home({ d, act, go }: P) {
           {s.id && <><button className="btn" onClick={() => { const later = d.plan.find((x) => x.slot > s.slot && !x.id) ?? d.plan.at(-1); if (later) act("queue", { id: s.id, edit: { at: later.slot } }, `Décalé à ${slotName(later.slot)}.`); }}>Décaler</button>
             <button className="btn bad" onClick={() => act("queue", { id: s.id, edit: { removed: true } }, "Retiré de la file.")}>Retirer</button></>}</div>)}</div></section>
       </div>
-      <div className="stats">{cells.map(([n, v, t]) => <button key={n} onClick={() => go(t)}><b>{v}</b><span>{n}</span></button>)}</div>
+      <div className="stats">{cells.map(([n, v, t]) => <button key={n} className={v ? "" : "zero"} onClick={() => go(t)}><b>{v}</b><span>{n}</span></button>)}</div>
       <section className="card"><h2>Alertes</h2>
         {!d.alerts.length && <p className="muted">Rien à signaler.</p>}
         {d.alerts.map((a) => <div key={a.file} className={`alert ${a.level}`}><div className="grow"><strong>{a.title}</strong><div dir="auto">{a.text}</div><span className="muted small">{when(a.at)}</span>{a.url && <> · <a href={a.url} target="_blank" rel="noreferrer">Ouvrir le reel</a></>}</div>
-          <button className="x" aria-label={`Effacer : ${a.title}`} onClick={() => act("dismiss", { file: a.file }, "")}>×</button></div>)}
+          <button className="x" aria-label={`Effacer : ${a.title}`} onClick={() => act("dismiss", { file: a.file }, "")}><Icon n="x" /></button></div>)}
         {d.lastExport && <p className="muted small">Dernier export Meta : {d.lastExport.name.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? d.lastExport.name.slice(5, 16)} ({d.lastExport.result === "ok" ? "lu" : d.lastExport.result}{d.lastExport.new ? `, ${d.lastExport.new} nouveaux` : ""})</p>}
       </section>
       <button className="btn" onClick={() => act("dryrun")}>Essai à blanc du prochain post</button>
@@ -92,7 +91,7 @@ function Home({ d, act, go }: P) {
 
 function Pipeline({ d, show }: P) {
   return <div className="board">{STATUSES.map((s) => { const l = by(d, s); return <section key={s}><h2 className="row spread">{s}<span className="pill">{l.length}</span></h2>
-    {l.slice(0, 40).map((f) => <button key={f.page} className="mini" onClick={() => show(str(f["ID Instagram"]))}><span dir="auto">{str(f.Titre) || str(f["ID Instagram"])}</span>
+    {l.slice(0, 40).map((f) => <button key={f.page} className="mini" onPointerEnter={() => prefetchReel(str(f["ID Instagram"]), f.page)} onPointerDown={() => prefetchReel(str(f["ID Instagram"]), f.page)} onClick={() => show(str(f["ID Instagram"]))}><span dir="auto">{str(f.Titre) || str(f["ID Instagram"])}</span>
       <span className="row"><span className="pill">{str(f["Moteur montage"]) || d.engines.default}</span>{str(f.Source) && <span className="pill">{str(f.Source)}</span>}{str(f["Moteur script"]) && <span className="pill">Script {str(f["Moteur script"])}</span>}</span>
       {str(f["Réservé par"]) && <span className="muted small">Réservé par {str(f["Réservé par"]).slice(0, 1)} jusqu&apos;à {when(str(f["Réservé jusqu'à"]))}</span>}{str(f.Erreur) && <span className="err small">{str(f.Erreur).slice(0, 120)}</span>}</button>)}
     {!l.length && <p className="muted small">Vide</p>}</section>; })}</div>;
@@ -100,6 +99,8 @@ function Pipeline({ d, show }: P) {
 
 function Scripts({ d, act, show }: P) {
   const [add, setAdd] = useState(false), [t, setT] = useState(""), [s, setS] = useState(""), l = by(d, "Script à corriger"), tr = by(d, "Transcrit");
+  const first = l.slice(0, 4).map((f) => `${f["ID Instagram"]} ${f.page}`).join();
+  useEffect(() => { for (const x of first.split(",").filter(Boolean)) prefetchReel(...(x.split(" ") as [string, string])); }, [first]); // ready before he opens them
   return (
     <div className="stack">
       <section className="card"><h2>À corriger et à enregistrer</h2><div className="list">{l.map((f) => <Line key={f.page} f={f} show={show} extra={<span className={`pill ${f.Voix ? "ok" : ""}`}>{f.Voix ? "Voix prête" : "Sans voix"}</span>} />)}</div>
@@ -116,7 +117,7 @@ function Queue({ d, act, show, say }: P) {
   const slots = d.plan.map((s) => s.slot);
   return (
     <div className="two">
-      <section className="card"><h2>Plan des prochains jours</h2><div className="list">{d.plan.slice(0, 14).map((s) => { const q = d.queue.find((x) => x.id === s.id); return <div className="item" key={s.slot}><span className="muted num" style={{ width: 150 }}>{slotName(s.slot)}</span><span className="grow cut" dir="auto">{q?.title ?? <span className="muted">Libre</span>}</span>{q?.at === s.slot && <span className="pill acc">Fixé</span>}</div>; })}</div>
+      <section className="card"><h2>Plan des prochains jours</h2><div className="list">{d.plan.slice(0, 14).map((s) => { const q = d.queue.find((x) => x.id === s.id); return <div className="item" key={s.slot}><span className="muted num" style={{ width: 118 }}>{slotName(s.slot)}</span><span className="grow cut" dir="auto">{q?.title ?? <span className="muted">Libre</span>}</span>{q?.at === s.slot && <span className="pill acc">Fixé</span>}</div>; })}</div>
         {!d.config.live && <p className="muted small">Live est éteint : rien ne partira.</p>}{d.config.paused && <p className="muted small">La publication est en pause.</p>}</section>
       <div className="stack">{!d.queue.length && <p className="card muted">La file est vide. Une vidéo y entre quand elle passe le contrôle qualité.</p>}
         {d.queue.map((q) => <QueueItem key={q.id} q={q} slots={slots} act={act} show={show} say={say} trial={d.config.trial} />)}</div>
@@ -125,7 +126,7 @@ function Queue({ d, act, show, say }: P) {
 }
 
 function QueueItem({ q, slots, act, show, say, trial }: { say: (t: string) => void; q: Data["queue"][0]; slots: string[]; act: Act; show: (id: string) => void; trial: string }) {
-  const [cap, setCap] = useState(q.caption), [tags, setTags] = useState(q.hashtags.join(" ")), [poll, setPoll] = useState(!!q.poll), [o, setO] = useState([0, 1, 2, 3].map((i) => q.poll?.[i] ?? ""));
+  const [{ cap, tags, poll, o }, set, reset] = useDraft({ cap: q.caption, tags: q.hashtags.join(" "), poll: !!q.poll, o: [0, 1, 2, 3].map((i) => q.poll?.[i] ?? "") });
   const edit = (e: Record<string, unknown>, t?: string) => act("queue", { id: q.id, edit: e }, t);
   return (
     <section className="card">
@@ -135,13 +136,13 @@ function QueueItem({ q, slots, act, show, say, trial }: { say: (t: string) => vo
       <details><summary>Modifier légende, créneau, poll</summary><div className="stack">
         <label>Créneau<select value={q.at ?? ""} onChange={(e) => edit({ at: e.target.value || null })}><option value="">Prochain créneau libre</option>{q.at && !slots.includes(q.at) && <option value={q.at}>{slotName(q.at)}</option>}{slots.map((s) => <option key={s} value={s}>{slotName(s)}</option>)}</select></label>
         <label>Partage après le trial<select value={q.trial ?? ""} onChange={(e) => edit({ trial: e.target.value || null })}><option value="">Comme dans Réglages ({trial === "MANUAL" ? "manuel" : "automatique"})</option><option value="MANUAL">Je partage moi-même</option><option value="SS_PERFORMANCE">Instagram partage s&apos;il performe</option></select></label>
-        <label>Légende (sans hashtags)<textarea dir="auto" value={cap} onChange={(e) => setCap(e.target.value)} /></label>
-        <label>Hashtags de sujet (2 à 4)<input value={tags} onChange={(e) => setTags(e.target.value)} /></label>
+        <label>Légende (sans hashtags)<textarea dir="auto" value={cap} onChange={(e) => set({ cap: e.target.value })} /></label>
+        <label>Hashtags de sujet (2 à 4)<input value={tags} onChange={(e) => set({ tags: e.target.value })} /></label>
         <label>Cover (JPG 1080×1920){q.cover_id && <img src={`/api/file/${q.cover_id}`} alt="Cover actuelle" loading="lazy" style={{ width: 110, borderRadius: 8 }} />}
           <input type="file" accept="image/jpeg" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { const { id } = await upload(q.id, "cover", f, () => {}); await edit({ cover_id: id }, "Cover changée."); } catch (x) { say((x as Error).message); } }} /></label>
-        <label className="switch">Poll sous la légende<input type="checkbox" role="switch" checked={poll} onChange={(e) => setPoll(e.target.checked)} /></label>
-        {poll && o.map((v, i) => <label key={i}>Option {"ABCD"[i]}{i > 1 ? " (facultative)" : ""}<input dir="auto" maxLength={25} value={v} onChange={(e) => setO(o.map((x, k) => (k === i ? e.target.value : x)))} /></label>)}
-        <button className="btn main" disabled={poll && (!o[0].trim() || !o[1].trim() || (!!o[3].trim() && !o[2].trim()))} onClick={() => edit({ caption: cap, hashtags: tags.split(/[\s,]+/).filter(Boolean), poll: poll ? o : null })}>Enregistrer</button></div></details>
+        <label className="switch">Poll sous la légende<input type="checkbox" role="switch" checked={poll} onChange={(e) => set({ poll: e.target.checked })} /></label>
+        {poll && o.map((v, i) => <label key={i}>Option {"ABCD"[i]}{i > 1 ? " (facultative)" : ""}<input dir="auto" maxLength={25} value={v} onChange={(e) => set({ o: o.map((x, k) => (k === i ? e.target.value : x)) })} /></label>)}
+        <button className="btn main" disabled={poll && (!o[0].trim() || !o[1].trim() || (!!o[3].trim() && !o[2].trim()))} onClick={async () => { if (await edit({ caption: cap, hashtags: tags.split(/[\s,]+/).filter(Boolean), poll: poll ? o : null })) reset(); }}>Enregistrer</button></div></details>
     </section>
   );
 }
